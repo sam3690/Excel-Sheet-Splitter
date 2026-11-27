@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "excel-sheet-splitter"
+version = "0.1.0"
+description = "A cross-platform desktop application for splitting Excel workbooks."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["PySide6>=6.7,<7", "openpyxl>=3.1,<4", "lxml>=5.0,<7"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0,<10", "pytest-qt>=4.4,<5", "PyInstaller>=6.8,<7"]
+
+[project.scripts]
+excel-sheet-splitter = "excel_sheet_splitter.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-ra"

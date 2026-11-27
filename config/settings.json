@@ -1,0 +1,6 @@
+{
+  "application": {"name": "Excel Sheet Splitter", "version": "0.1.0"},
+  "ui": {"theme": "system", "window_width": 1100, "window_height": 720},
+  "processing": {"worker_threads": 0},
+  "recent_files": []
+}
