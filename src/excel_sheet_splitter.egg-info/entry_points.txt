@@ -1,0 +1,2 @@
+[console_scripts]
+excel-sheet-splitter = excel_sheet_splitter.app:main

@@ -1,0 +1,59 @@
+Metadata-Version: 2.4
+Name: excel-sheet-splitter
+Version: 0.1.0
+Summary: A cross-platform desktop application for splitting Excel workbooks.
+Requires-Python: >=3.12
+Description-Content-Type: text/markdown
+Requires-Dist: PySide6<7,>=6.7
+Requires-Dist: openpyxl<4,>=3.1
+Requires-Dist: lxml<7,>=5.0
+Provides-Extra: dev
+Requires-Dist: pytest<10,>=8.0; extra == "dev"
+Requires-Dist: pytest-qt<5,>=4.4; extra == "dev"
+Requires-Dist: PyInstaller<7,>=6.8; extra == "dev"
+
+# Excel Sheet Splitter
+
+Cross-platform Windows/Linux desktop application for splitting Excel workbooks.
+
+## Requirements
+
+- Python 3.12 or newer
+- Windows 10+ or a supported modern Linux distribution
+
+## Development setup
+
+### Windows (PowerShell)
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -e ".[dev]"
+pytest
+python -m excel_sheet_splitter.main
+```
+
+### Linux
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -e ".[dev]"
+pytest
+python -m excel_sheet_splitter.main
+```
+
+## Build
+
+Run `scripts/build_windows.bat` on Windows or `scripts/build_linux.sh` on Linux. Build artifacts are written to `dist/`.
+
+## Architecture
+
+- `core/`: GUI-independent workbook and business logic.
+- `gui/`: PySide6 windows, widgets, styles, and resources.
+- `infrastructure/`: configuration, logging, and OS integrations.
+- `app.py`: application composition root.
+
+Excel processing must remain independent of Qt. Phase 1 provides the application foundation only; workbook splitting is intentionally not implemented yet.

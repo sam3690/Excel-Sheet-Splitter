@@ -1,0 +1,239 @@
+diff --git a/src/excel_sheet_splitter/core/workbooks/__init__.py b/src/excel_sheet_splitter/core/workbooks/__init__.py
+new file mode 100644
+index 0000000..1111111
+@@ -0,0 +1 @@
++"""Workbook domain models and inspection services."""
+diff --git a/src/excel_sheet_splitter/core/workbooks/exceptions.py b/src/excel_sheet_splitter/core/workbooks/exceptions.py
+new file mode 100644
+index 0000000..1111111
+@@ -0,0 +1,29 @@
++"""Domain exceptions raised during workbook validation and inspection."""
++
++
++class WorkbookError(Exception):
++    """Base exception for expected workbook-related failures."""
++
++
++class WorkbookPathError(WorkbookError):
++    """Raised when a supplied path cannot identify a valid file path."""
++
++
++class WorkbookNotFoundError(WorkbookError):
++    """Raised when the selected workbook does not exist."""
++
++
++class WorkbookNotAFileError(WorkbookError):
++    """Raised when the selected path is not a regular file."""
++
++
++class UnsupportedWorkbookFormatError(WorkbookError):
++    """Raised when the file extension is not supported."""
++
++
++class EmptyWorkbookFileError(WorkbookError):
++    """Raised when the selected file is empty."""
++
++
++class WorkbookAccessError(WorkbookError):
++    """Raised when the selected file cannot be opened for reading."""
+diff --git a/src/excel_sheet_splitter/core/workbooks/models.py b/src/excel_sheet_splitter/core/workbooks/models.py
+new file mode 100644
+index 0000000..1111111
+@@ -0,0 +1,33 @@
++"""Plain Python data models for workbook-related operations."""
++
++from dataclasses import dataclass
++from pathlib import Path
++
++
++SUPPORTED_WORKBOOK_EXTENSIONS = frozenset({".xlsx", ".xlsm"})
++
++
++@dataclass(frozen=True, slots=True)
++class WorkbookFile:
++    """Validated file metadata; contains no openpyxl or Qt objects.
++
++    ``path`` is an absolute, resolved path. ``extension`` is lowercase so
++    callers can make format decisions without repeating normalization.
++    """
++
++    path: Path
++    file_name: str
++    extension: str
++    size_bytes: int
++
++    @classmethod
++    def from_path(cls, path: Path) -> "WorkbookFile":
++        """Build metadata from an existing regular file path."""
++        resolved_path = path.resolve(strict=True)
++        stat = resolved_path.stat()
++        return cls(
++            path=resolved_path,
++            file_name=resolved_path.name,
++            extension=resolved_path.suffix.lower(),
++            size_bytes=stat.st_size,
++        )
+diff --git a/src/excel_sheet_splitter/core/workbooks/validator.py b/src/excel_sheet_splitter/core/workbooks/validator.py
+new file mode 100644
+index 0000000..1111111
+@@ -0,0 +1,77 @@
++"""Filesystem and extension validation for supported Excel workbooks."""
++
++from pathlib import Path
++
++from .exceptions import (
++    EmptyWorkbookFileError,
++    WorkbookAccessError,
++    WorkbookNotAFileError,
++    WorkbookNotFoundError,
++    WorkbookPathError,
++    UnsupportedWorkbookFormatError,
++)
++from .models import SUPPORTED_WORKBOOK_EXTENSIONS, WorkbookFile
++
++
++class WorkbookValidator:
++    """Validate a candidate workbook without parsing or modifying its contents.
++
++    OOXML/package integrity is deliberately left to the workbook loader in
++    the next milestone. A filename extension alone cannot prove a file is a
++    valid Excel workbook.
++    """
++
++    def validate(self, path: str | Path) -> WorkbookFile:
++        """Return normalized file metadata or raise a domain-specific error."""
++        try:
++            candidate = Path(path).expanduser()
++        except (TypeError, ValueError) as exc:
++            raise WorkbookPathError("A valid workbook file path is required.") from exc
++
++        try:
++            exists = candidate.exists()
++        except (OSError, ValueError) as exc:
++            raise WorkbookPathError(f"The workbook path is invalid: {candidate}") from exc
++
++        if not exists:
++            raise WorkbookNotFoundError(f"Workbook file was not found: {candidate}")
++
++        try:
++            if not candidate.is_file():
++                raise WorkbookNotAFileError(
++                    f"The selected path is not a file: {candidate}"
++                )
++            extension = candidate.suffix.lower()
++        except OSError as exc:
++            raise WorkbookAccessError(
++                f"Unable to inspect the selected path: {candidate}"
++            ) from exc
++
++        if extension not in SUPPORTED_WORKBOOK_EXTENSIONS:
++            supported = ", ".join(sorted(SUPPORTED_WORKBOOK_EXTENSIONS))
++            raise UnsupportedWorkbookFormatError(
++                f"Unsupported workbook format '{extension or '[no extension]'}'. "
++                f"Supported formats: {supported}."
++            )
++
++        try:
++            workbook = WorkbookFile.from_path(candidate)
++            # Opening in binary read mode checks practical read access without
++            # loading the workbook or changing its contents.
++            with workbook.path.open("rb") as file_handle:
++                file_handle.read(1)
++        except FileNotFoundError as exc:
++            raise WorkbookNotFoundError(
++                f"Workbook file was not found: {candidate}"
++            ) from exc
++        except (PermissionError, OSError) as exc:
++            raise WorkbookAccessError(
++                f"Unable to read the selected workbook: {candidate}"
++            ) from exc
++
++        if workbook.size_bytes == 0:
++            raise EmptyWorkbookFileError(
++                f"The selected workbook is empty: {candidate}"
++            )
++
++        return workbook
+diff --git a/tests/test_workbook_validator.py b/tests/test_workbook_validator.py
+new file mode 100644
+index 0000000..1111111
+@@ -0,0 +1,79 @@
++import pytest
++
++from excel_sheet_splitter.core.workbooks.exceptions import (
++    EmptyWorkbookFileError,
++    WorkbookNotAFileError,
++    WorkbookNotFoundError,
++    UnsupportedWorkbookFormatError,
++)
++from excel_sheet_splitter.core.workbooks.models import WorkbookFile
++from excel_sheet_splitter.core.workbooks.validator import WorkbookValidator
++
++
++@pytest.mark.parametrize("suffix", [".xlsx", ".xlsm"])
++def test_accepts_supported_extensions_case_insensitively(tmp_path, suffix):
++    path = tmp_path / f"report{suffix.upper()}"
++    path.write_bytes(b"placeholder")
++
++    result = WorkbookValidator().validate(path)
++
++    assert isinstance(result, WorkbookFile)
++    assert result.path == path.resolve()
++    assert result.file_name == path.name
++    assert result.extension == suffix
++    assert result.size_bytes == len(b"placeholder")
++
++
++def test_accepts_string_path(tmp_path):
++    path = tmp_path / "report.xlsx"
++    path.write_bytes(b"content")
++
++    assert WorkbookValidator().validate(str(path)).path == path.resolve()
++
++
++def test_missing_file_raises_domain_error(tmp_path):
++    with pytest.raises(WorkbookNotFoundError):
++        WorkbookValidator().validate(tmp_path / "missing.xlsx")
++
++
++def test_directory_is_not_accepted_as_workbook(tmp_path):
++    directory = tmp_path / "folder.xlsx"
++    directory.mkdir()
++
++    with pytest.raises(WorkbookNotAFileError):
++        WorkbookValidator().validate(directory)
++
++
++@pytest.mark.parametrize("name", ["legacy.xls", "notes.csv", "no_extension"])
++def test_rejects_unsupported_extensions(tmp_path, name):
++    path = tmp_path / name
++    path.write_bytes(b"content")
++
++    with pytest.raises(UnsupportedWorkbookFormatError):
++        WorkbookValidator().validate(path)
++
++
++def test_empty_file_raises_domain_error(tmp_path):
++    path = tmp_path / "empty.xlsx"
++    path.touch()
++
++    with pytest.raises(EmptyWorkbookFileError):
++        WorkbookValidator().validate(path)
++
++
++def test_validation_does_not_modify_file(tmp_path):
++    path = tmp_path / "unchanged.xlsx"
++    original = b"not parsed in milestone one"
++    path.write_bytes(original)
++
++    WorkbookValidator().validate(path)
++
++    assert path.read_bytes() == original
++
++
++def test_invalid_extension_is_rejected_even_when_file_exists(tmp_path):
++    path = tmp_path / "workbook.xls"
++    path.write_bytes(b"not an xlsx")
++
++    with pytest.raises(UnsupportedWorkbookFormatError):
++        WorkbookValidator().validate(path)

@@ -1,0 +1,8 @@
+PySide6<7,>=6.7
+openpyxl<4,>=3.1
+lxml<7,>=5.0
+
+[dev]
+pytest<10,>=8.0
+pytest-qt<5,>=4.4
+PyInstaller<7,>=6.8
