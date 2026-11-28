@@ -7,16 +7,20 @@ from openpyxl.utils.cell import range_boundaries, get_column_letter
 
 from .exceptions import WorksheetNotFoundError
 from .loader import WorkbookLoader
-from .models import WorksheetCellInfo, WorksheetHeader, WorksheetInfo
+from .models import (
+    MergedRangeInfo,
+    WorksheetAdvancedInfo,
+    WorksheetCellInfo,
+    WorksheetFilterInfo,
+    WorksheetFormulaInfo,
+    WorksheetHeader,
+    WorksheetInfo,
+    WorksheetTableInfo,
+)
 
 
 class WorksheetInspector:
-    """Inspect worksheet structure through the existing safe workbook loader.
-
-    Reported dimensions may include formatting-only cells. ``has_values`` is
-    calculated independently from instantiated cells to avoid scanning a
-    potentially enormous rectangle in sparse worksheets.
-    """
+    """Inspect worksheet structure through the existing safe workbook loader."""
 
     def __init__(self, loader: WorkbookLoader | None = None) -> None:
         self._loader = loader or WorkbookLoader()
@@ -24,11 +28,7 @@ class WorksheetInspector:
     def inspect(
         self, path: str | Path, *, header_row: int | None = 1
     ) -> tuple[WorksheetInfo, ...]:
-        """Return all worksheet metadata, preserving workbook order.
-
-        Set ``header_row=None`` to skip headers. Blank and duplicate headers
-        are preserved from column A through the reported last column.
-        """
+        """Return all worksheet metadata, preserving workbook order."""
         if header_row is not None and (
             isinstance(header_row, bool)
             or not isinstance(header_row, int)
@@ -56,6 +56,96 @@ class WorksheetInspector:
                 )
             return tuple(results)
 
+    def inspect_advanced(self, path: str | Path) -> tuple[WorksheetAdvancedInfo, ...]:
+        """Return advanced structural metadata for every worksheet.
+
+        Formula discovery inspects instantiated cells, not the full worksheet
+        rectangle, so sparse worksheets remain efficient.
+        """
+        with self._loader.open(path) as workbook:
+            results = []
+            for worksheet in workbook.worksheets:
+                tables = tuple(
+                    WorksheetTableInfo(
+                        name=table.displayName,
+                        reference=table.ref,
+                        column_names=tuple(
+                            column.name for column in (table.tableColumns or ())
+                        ),
+                        header_row_count=table.headerRowCount,
+                        totals_row_count=table.totalsRowCount,
+                        totals_row_shown=table.totalsRowShown,
+                    )
+                    for table in worksheet.tables.values()
+                )
+                merged_ranges = tuple(
+                    MergedRangeInfo(
+                        reference=str(merged_range),
+                        anchor_coordinate=merged_range.start_cell.coordinate,
+                    )
+                    for merged_range in sorted(worksheet.merged_cells.ranges, key=str)
+                )
+                auto_filter = self._filter_info(
+                    worksheet.auto_filter, scope="worksheet"
+                )
+                table_filters = tuple(
+                    info
+                    for table in worksheet.tables.values()
+                    if (info := self._filter_info(
+                        table.autoFilter,
+                        scope="table",
+                        table_name=table.displayName,
+                    )) is not None
+                )
+                cells = getattr(worksheet, "_cells", None)
+                if cells is None:
+                    raise RuntimeError(
+                        "Worksheet implementation lacks sparse cell storage."
+                    )
+                formulas = tuple(
+                    WorksheetFormulaInfo(
+                        coordinate=cell.coordinate,
+                        formula=cell.value,
+                    )
+                    for cell in sorted(
+                        (cell for cell in cells.values() if cell.data_type == "f"),
+                        key=lambda cell: (cell.row, cell.column),
+                    )
+                )
+                results.append(
+                    WorksheetAdvancedInfo(
+                        name=worksheet.title,
+                        tables=tables,
+                        merged_ranges=merged_ranges,
+                        auto_filter=auto_filter,
+                        table_filters=table_filters,
+                        formulas=formulas,
+                    )
+                )
+            return tuple(results)
+
+    @staticmethod
+    def _filter_info(
+        auto_filter: Any,
+        *,
+        scope: str,
+        table_name: str | None = None,
+    ) -> WorksheetFilterInfo | None:
+        if auto_filter is None:
+            return None
+        reference = auto_filter.ref
+        filter_columns = tuple(
+            column.colId for column in (auto_filter.filterColumn or ())
+        )
+        if not reference and not filter_columns:
+            return None
+        return WorksheetFilterInfo(
+            scope=scope,
+            reference=reference,
+            filter_column_ids=filter_columns,
+            table_name=table_name,
+        )
+
     def inspect_cells(
         self,
         path: str | Path,
@@ -68,14 +158,12 @@ class WorksheetInspector:
             raise ValueError("sheet_name must be a non-empty string.")
         if not isinstance(cell_range, str) or not cell_range.strip():
             raise ValueError("cell_range must be a non-empty Excel range.")
-
         try:
             min_col, min_row, max_col, max_row = range_boundaries(
                 cell_range.replace("$", "")
             )
         except (TypeError, ValueError) as exc:
             raise ValueError(f"Invalid Excel cell range: {cell_range!r}") from exc
-
         if None in (min_col, min_row, max_col, max_row):
             raise ValueError("cell_range must specify a bounded cell or range.")
         if min_col < 1 or min_row < 1 or max_col < min_col or max_row < min_row:
@@ -107,15 +195,9 @@ class WorksheetInspector:
 
     @staticmethod
     def _populated_cells(worksheet: Any) -> tuple[Any, ...]:
-        """Get non-empty instantiated cells without a rectangular scan.
-
-        The isolated ``_cells`` access is an intentional openpyxl-specific
-        optimization; it avoids materializing up to 17 billion blank cells.
-        """
+        """Get non-empty instantiated cells without a rectangular scan."""
         cells = getattr(worksheet, "_cells", None)
         if cells is None:
-            # Compatible fallback; implementations without sparse cell
-            # storage should provide their own efficient populated-cell API.
             raise RuntimeError("Worksheet implementation lacks sparse cell storage.")
         return tuple(cell for cell in cells.values() if cell.value is not None)
 
