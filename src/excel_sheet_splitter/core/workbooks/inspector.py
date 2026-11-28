@@ -73,7 +73,7 @@ class WorksheetInspector:
                             column.name for column in (table.tableColumns or ())
                         ),
                         header_row_count=table.headerRowCount,
-                        totals_row_count=table.totalsRowCount,
+                        totals_row_count=table.totalsRowCount or 0,
                         totals_row_shown=table.totalsRowShown,
                     )
                     for table in worksheet.tables.values()
