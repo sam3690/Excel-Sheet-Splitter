@@ -11,11 +11,22 @@ from .exceptions import (
 )
 from .inspector import WorksheetInspector
 from .loader import WorkbookLoader
-from .models import WorkbookFile, WorksheetCellInfo, WorksheetHeader, WorksheetInfo
+from .models import (
+    MergedRangeInfo,
+    WorkbookFile,
+    WorksheetAdvancedInfo,
+    WorksheetCellInfo,
+    WorksheetFilterInfo,
+    WorksheetFormulaInfo,
+    WorksheetHeader,
+    WorksheetInfo,
+    WorksheetTableInfo,
+)
 from .validator import WorkbookValidator
 
 __all__ = [
     "EmptyWorkbookFileError",
+    "MergedRangeInfo",
     "WorkbookAccessError",
     "WorkbookError",
     "WorkbookFile",
@@ -24,11 +35,15 @@ __all__ = [
     "WorkbookNotAFileError",
     "WorkbookNotFoundError",
     "WorkbookPathError",
+    "WorksheetAdvancedInfo",
     "WorksheetCellInfo",
+    "WorksheetFilterInfo",
+    "WorksheetFormulaInfo",
     "WorksheetHeader",
     "WorksheetInfo",
     "WorksheetInspector",
     "WorksheetNotFoundError",
+    "WorksheetTableInfo",
     "WorkbookValidator",
     "UnsupportedWorkbookFormatError",
 ]
