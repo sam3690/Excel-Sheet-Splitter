@@ -28,5 +28,10 @@ class EmptyWorkbookFileError(WorkbookError):
 class WorkbookAccessError(WorkbookError):
     """Raised when the selected file cannot be opened for reading."""
 
+
 class WorkbookLoadError(WorkbookError):
     """Raised when a workbook cannot be loaded or parsed."""
+
+
+class WorksheetNotFoundError(WorkbookError):
+    """Raised when a requested worksheet name does not exist."""

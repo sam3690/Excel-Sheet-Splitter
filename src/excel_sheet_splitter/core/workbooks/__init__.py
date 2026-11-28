@@ -6,10 +6,12 @@ from .exceptions import (
     WorkbookNotAFileError,
     WorkbookNotFoundError,
     WorkbookPathError,
+    WorksheetNotFoundError,
     UnsupportedWorkbookFormatError,
 )
+from .inspector import WorksheetInspector
 from .loader import WorkbookLoader
-from .models import WorkbookFile
+from .models import WorkbookFile, WorksheetCellInfo, WorksheetHeader, WorksheetInfo
 from .validator import WorkbookValidator
 
 __all__ = [
@@ -22,6 +24,11 @@ __all__ = [
     "WorkbookNotAFileError",
     "WorkbookNotFoundError",
     "WorkbookPathError",
+    "WorksheetCellInfo",
+    "WorksheetHeader",
+    "WorksheetInfo",
+    "WorksheetInspector",
+    "WorksheetNotFoundError",
     "WorkbookValidator",
     "UnsupportedWorkbookFormatError",
 ]
