@@ -56,6 +56,8 @@ def test_preserves_hidden_worksheet_visibility(tmp_path, state, expected):
     path = tmp_path / f"{state}.xlsx"
     workbook = Workbook()
     workbook.active.sheet_state = state
+    # openpyxl/Excel requires at least one visible sheet in a saved workbook.
+    workbook.create_sheet("Visible")
     _save(workbook, path)
     assert WorksheetInspector().inspect(path)[0].visibility == expected
 
