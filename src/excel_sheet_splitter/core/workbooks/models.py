@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 SUPPORTED_WORKBOOK_EXTENSIONS = frozenset({".xlsx", ".xlsm"})
 WorksheetVisibility = Literal["visible", "hidden", "veryHidden"]
+FilterScope = Literal["worksheet", "table"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,7 +20,6 @@ class WorkbookFile:
 
     @classmethod
     def from_path(cls, path: Path) -> "WorkbookFile":
-        """Build metadata from an existing regular file path."""
         resolved_path = path.resolve(strict=True)
         stat = resolved_path.stat()
         return cls(resolved_path, resolved_path.name, resolved_path.suffix.lower(), stat.st_size)
@@ -60,3 +60,53 @@ class WorksheetInfo:
     has_values: bool
     header_row: int | None
     headers: tuple[WorksheetHeader, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class WorksheetTableInfo:
+    """Detached metadata for an Excel table on a worksheet."""
+
+    name: str
+    reference: str
+    column_names: tuple[str, ...]
+    header_row_count: int
+    totals_row_count: int
+    totals_row_shown: bool | None
+
+
+@dataclass(frozen=True, slots=True)
+class MergedRangeInfo:
+    """A merged cell range and the coordinate that stores its value."""
+
+    reference: str
+    anchor_coordinate: str
+
+
+@dataclass(frozen=True, slots=True)
+class WorksheetFilterInfo:
+    """Filter metadata, distinguishing worksheet and table filter scopes."""
+
+    scope: FilterScope
+    reference: str | None
+    filter_column_ids: tuple[int, ...]
+    table_name: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class WorksheetFormulaInfo:
+    """A formula cell's coordinate and formula expression."""
+
+    coordinate: str
+    formula: str
+
+
+@dataclass(frozen=True, slots=True)
+class WorksheetAdvancedInfo:
+    """Advanced structural metadata for one worksheet."""
+
+    name: str
+    tables: tuple[WorksheetTableInfo, ...]
+    merged_ranges: tuple[MergedRangeInfo, ...]
+    auto_filter: WorksheetFilterInfo | None
+    table_filters: tuple[WorksheetFilterInfo, ...]
+    formulas: tuple[WorksheetFormulaInfo, ...]
