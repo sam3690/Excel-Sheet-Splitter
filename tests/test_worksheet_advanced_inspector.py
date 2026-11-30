@@ -86,7 +86,9 @@ def test_distinguishes_worksheet_and_table_filters(tmp_path):
     worksheet.append(["Ada", 36])
     worksheet.auto_filter.ref = "A1:B2"
     worksheet.auto_filter.filterColumn = [FilterColumn(colId=1)]
-    worksheet["D1"] = "Department"\n    worksheet["E1"] = "Manager"\n    table = Table(displayName="People", ref="D1:E2")
+    worksheet["D1"] = "Department"
+    worksheet["E1"] = "Manager"
+    table = Table(displayName="People", ref="D1:E2")
     table.autoFilter = AutoFilter(ref="D1:E2")
     table.autoFilter.filterColumn = [FilterColumn(colId=0)]
     worksheet.add_table(table)
