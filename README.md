@@ -43,7 +43,7 @@ python -m excel_sheet_splitter.main
 - Display total processing time, per-worksheet timings, the three slowest worksheets, and GUI rendering time.
 - Bound the amount of worksheet detail rendered in the GUI so unusually wide or formula-heavy sheets do not overwhelm the interface.
 
-Workbook splitting and export are not implemented yet.
+Initial split planning is implemented in the GUI-independent core. It supports sequential grouping by a fixed worksheet count and balanced distribution across a fixed number of output workbooks. The planner preserves selected worksheet order and produces a previewable plan; reading source workbooks and exporting the planned files are the next implementation steps.
 
 ## Build
 
@@ -53,6 +53,7 @@ Run `scripts/build_windows.bat` on Windows or `scripts/build_linux.sh` on Linux.
 
 - `core/`: GUI-independent workbook models, validation, loading, and inspection.
 - `gui/`: PySide6 windows, widgets, and styles.
+- `core/splitting/`: deterministic worksheet grouping and split planning, independent of Excel I/O and Qt.
 - `infrastructure/`: configuration, logging, and OS integrations.
 - `app.py`: application composition root.
 
