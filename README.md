@@ -1,6 +1,6 @@
 # Excel Sheet Splitter
 
-Cross-platform Windows/Linux desktop application for splitting Excel workbooks.
+Cross-platform Windows/Linux desktop application for inspecting and splitting Excel workbooks.
 
 ## Requirements
 
@@ -31,15 +31,26 @@ pytest
 python -m excel_sheet_splitter.main
 ```
 
+## Current capabilities
+
+- Validate and load `.xlsx` and `.xlsm` workbooks without modifying the source.
+- Inspect worksheet order, visibility, dimensions, populated state, and headers.
+- Inspect bounded cell ranges, including blank cells and formulas.
+- Inspect Excel tables, merged ranges, worksheet/table filters, and formula expressions.
+- Select a workbook in the desktop interface and review worksheet summaries and details.
+- Run workbook inspection outside the Qt UI thread so the interface remains responsive.
+
+Workbook splitting and export are not implemented yet.
+
 ## Build
 
 Run `scripts/build_windows.bat` on Windows or `scripts/build_linux.sh` on Linux. Build artifacts are written to `dist/`.
 
 ## Architecture
 
-- `core/`: GUI-independent workbook and business logic.
-- `gui/`: PySide6 windows, widgets, styles, and resources.
+- `core/`: GUI-independent workbook models, validation, loading, and inspection.
+- `gui/`: PySide6 windows, widgets, and styles.
 - `infrastructure/`: configuration, logging, and OS integrations.
 - `app.py`: application composition root.
 
-Excel processing must remain independent of Qt. Phase 1 provides the application foundation only; workbook splitting is intentionally not implemented yet.
+Excel processing must remain independent of Qt. The GUI calls the core inspection services; the core does not import GUI modules.
