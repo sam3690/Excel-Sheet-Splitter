@@ -63,7 +63,7 @@ def test_inspects_workbook_and_shows_worksheet_details(qtbot, tmp_path):
     assert window.worksheet_table.item(0, 3).text() == "Yes"
     assert window.worksheet_table.item(0, 5).text() == "1"
     details = window.details_panel.toPlainText()
-    assert "Headers (2)" in details
+    assert "Headers (5)" in details
     assert "A1: 'Name'" in details
     assert "Merged ranges (1)" in details
     assert "Formulas (1)" in details
