@@ -35,3 +35,7 @@ class WorkbookLoadError(WorkbookError):
 
 class WorksheetNotFoundError(WorkbookError):
     """Raised when a requested worksheet name does not exist."""
+
+
+class InspectionCancelledError(WorkbookError):
+    """Raised when a caller cancels an in-progress workbook inspection."""
