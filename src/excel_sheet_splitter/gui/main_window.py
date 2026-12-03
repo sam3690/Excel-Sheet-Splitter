@@ -305,49 +305,58 @@ class MainWindow(QMainWindow):
             self.details_panel.setPlainText("No advanced metadata is available.")
             return
 
-        basic_dimension = self.worksheet_table.item(row, 2)
+        # Keep the detail panel bounded: very wide sheets and formula-heavy
+        # worksheets must not freeze the GUI while rendering thousands of lines.
+        display_limit = 100
         lines = [
             f"Worksheet: {name}",
-            f"Dimension: {basic_dimension.text() if basic_dimension else 'Unknown'}",
+            f"Dimension: {self.worksheet_table.item(row, 2).text()}",
             f"Visibility: {basic_info.visibility if basic_info else 'Unknown'}",
             "",
             f"Headers ({len(basic_info.headers) if basic_info else 0})",
         ]
-        if basic_info and basic_info.headers:
-            lines.extend(
-                f"• {header.coordinate}: {header.value!r}"
-                for header in basic_info.headers
-            )
-        else:
+        headers = basic_info.headers if basic_info else ()
+        lines.extend(
+            f"• {item.coordinate}: {item.value!r}"
+            for item in headers[:display_limit]
+        )
+        if not headers:
             lines.append("None")
+        elif len(headers) > display_limit:
+            lines.append(f"… {len(headers) - display_limit} more header(s) not shown")
 
         lines.extend(["", f"Tables ({len(info.tables)})"])
-        if info.tables:
-            for table in info.tables:
-                columns = ", ".join(table.column_names) or "No column names"
-                lines.append(
-                    f"• {table.name} · {table.reference}\n"
-                    f"  Columns: {columns}\n"
-                    f"  Header rows: {table.header_row_count} · "
-                    f"Totals rows: {table.totals_row_count}"
-                )
-        else:
+        for table in info.tables[:display_limit]:
+            columns = ", ".join(table.column_names) or "No column names"
+            lines.append(
+                f"• {table.name} · {table.reference}\n"
+                f"  Columns: {columns}\n"
+                f"  Header rows: {table.header_row_count} · "
+                f"Totals rows: {table.totals_row_count}"
+            )
+        if not info.tables:
             lines.append("None")
+        elif len(info.tables) > display_limit:
+            lines.append(f"… {len(info.tables) - display_limit} more table(s) not shown")
 
         lines.extend(["", f"Merged ranges ({len(info.merged_ranges)})"])
         lines.extend(
             f"• {item.reference} · anchor {item.anchor_coordinate}"
-            for item in info.merged_ranges
+            for item in info.merged_ranges[:display_limit]
         )
         if not info.merged_ranges:
             lines.append("None")
+        elif len(info.merged_ranges) > display_limit:
+            lines.append(
+                f"… {len(info.merged_ranges) - display_limit} more range(s) not shown"
+            )
 
         lines.extend(["", "Filters"])
         if info.auto_filter is not None:
             lines.append(
                 f"Worksheet filter: {info.auto_filter.reference or 'No range'}"
             )
-        for item in info.table_filters:
+        for item in info.table_filters[:display_limit]:
             lines.append(
                 f"Table filter ({item.table_name}): "
                 f"{item.reference or 'No range'}"
@@ -357,10 +366,15 @@ class MainWindow(QMainWindow):
 
         lines.extend(["", f"Formulas ({len(info.formulas)})"])
         lines.extend(
-            f"• {item.coordinate}: {item.formula}" for item in info.formulas
+            f"• {item.coordinate}: {item.formula}"
+            for item in info.formulas[:display_limit]
         )
         if not info.formulas:
             lines.append("None")
+        elif len(info.formulas) > display_limit:
+            lines.append(
+                f"… {len(info.formulas) - display_limit} more formula(s) not shown"
+            )
 
         self.details_panel.setPlainText("\n".join(lines))
 
@@ -368,7 +382,7 @@ class MainWindow(QMainWindow):
         if self._worker is not None and self._worker.isRunning():
             self._closing = True
             self._worker.requestInterruption()
-            self.status_label.setText("Finishing safe cleanup before closing…")
+            self.hide()
             event.ignore()
             return
         super().closeEvent(event)
