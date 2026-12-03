@@ -110,3 +110,11 @@ class WorksheetAdvancedInfo:
     auto_filter: WorksheetFilterInfo | None
     table_filters: tuple[WorksheetFilterInfo, ...]
     formulas: tuple[WorksheetFormulaInfo, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class WorkbookInspectionResult:
+    """Combined basic and advanced metadata from one workbook read."""
+
+    worksheets: tuple[WorksheetInfo, ...]
+    advanced: tuple[WorksheetAdvancedInfo, ...]
