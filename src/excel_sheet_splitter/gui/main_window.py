@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMainWindow,
     QPlainTextEdit,
+    QProgressBar,
     QPushButton,
     QSplitter,
     QTableWidget,
@@ -20,18 +21,22 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from excel_sheet_splitter.core.workbooks.exceptions import InspectionCancelledError
 from excel_sheet_splitter.core.workbooks.inspector import WorksheetInspector
 from excel_sheet_splitter.core.workbooks.models import (
+    WorkbookInspectionResult,
     WorksheetAdvancedInfo,
     WorksheetInfo,
 )
 
 
 class WorkbookInspectionWorker(QThread):
-    """Run workbook inspection away from the GUI thread."""
+    """Run one cancellable workbook inspection away from the GUI thread."""
 
-    completed = Signal(object, object)
+    completed = Signal(object)
     failed = Signal(str)
+    cancelled = Signal()
+    progress = Signal(int, int, str)
 
     def __init__(
         self,
@@ -45,12 +50,18 @@ class WorkbookInspectionWorker(QThread):
 
     def run(self) -> None:
         try:
-            worksheets = self._inspector.inspect(self._path)
-            advanced = self._inspector.inspect_advanced(self._path)
+            result = self._inspector.inspect_workbook(
+                self._path,
+                progress_callback=self.progress.emit,
+                is_cancelled=self.isInterruptionRequested,
+            )
+        except InspectionCancelledError:
+            self.cancelled.emit()
+            return
         except Exception as exc:  # Surface domain and file errors in the UI.
             self.failed.emit(str(exc))
             return
-        self.completed.emit(worksheets, advanced)
+        self.completed.emit(result)
 
 
 class MainWindow(QMainWindow):
@@ -62,6 +73,7 @@ class MainWindow(QMainWindow):
         self._worker: WorkbookInspectionWorker | None = None
         self._advanced_by_name: dict[str, WorksheetAdvancedInfo] = {}
         self._worksheets_by_name: dict[str, WorksheetInfo] = {}
+        self._closing = False
 
         self.setWindowTitle("Excel Sheet Splitter")
         self.resize(1180, 760)
@@ -97,14 +109,28 @@ class MainWindow(QMainWindow):
         self.inspect_button.setObjectName("inspectButton")
         self.inspect_button.setEnabled(False)
         self.inspect_button.clicked.connect(self._inspect_selected_workbook)
+        self.cancel_button = QPushButton("Cancel inspection")
+        self.cancel_button.setObjectName("cancelButton")
+        self.cancel_button.setEnabled(False)
+        self.cancel_button.clicked.connect(self._cancel_inspection)
         file_row.addWidget(self.path_edit, 1)
         file_row.addWidget(self.browse_button)
         file_row.addWidget(self.inspect_button)
+        file_row.addWidget(self.cancel_button)
         root.addLayout(file_row)
 
         self.status_label = QLabel("No workbook selected.")
         self.status_label.setObjectName("statusLabel")
         root.addWidget(self.status_label)
+
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setObjectName("inspectionProgress")
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(0)
+        self.progress_bar.setTextVisible(True)
+        self.progress_bar.setFormat("%p%")
+        self.progress_bar.hide()
+        root.addWidget(self.progress_bar)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.setObjectName("inspectionSplitter")
@@ -180,25 +206,43 @@ class MainWindow(QMainWindow):
 
         self.inspect_button.setEnabled(False)
         self.browse_button.setEnabled(False)
-        self.status_label.setText("Inspecting workbook…")
+        self.cancel_button.setEnabled(True)
+        self.progress_bar.setValue(0)
+        self.progress_bar.setFormat("Preparing workbook…")
+        self.progress_bar.show()
+        self.status_label.setText("Opening workbook…")
         self.details_panel.clear()
 
         worker = WorkbookInspectionWorker(path, self._inspector, self)
         worker.completed.connect(self._inspection_succeeded)
         worker.failed.connect(self._inspection_failed)
+        worker.cancelled.connect(self._inspection_cancelled)
+        worker.progress.connect(self._inspection_progress)
         worker.finished.connect(self._inspection_worker_finished)
         self._worker = worker
         worker.start()
 
-    def _inspection_succeeded(
-        self,
-        worksheets: tuple[WorksheetInfo, ...],
-        advanced: tuple[WorksheetAdvancedInfo, ...],
-    ) -> None:
+    def _cancel_inspection(self) -> None:
+        if self._worker is None or not self._worker.isRunning():
+            return
+        self._worker.requestInterruption()
+        self.cancel_button.setEnabled(False)
+        self.status_label.setText("Cancelling inspection safely…")
+
+    def _inspection_progress(self, current: int, total: int, sheet_name: str) -> None:
+        self.progress_bar.setRange(0, max(total, 1))
+        self.progress_bar.setValue(current)
+        self.progress_bar.setFormat(f"Worksheet {current} of {total}")
+        self.status_label.setText(f"Inspecting: {sheet_name}")
+
+    def _inspection_succeeded(self, result: WorkbookInspectionResult) -> None:
+        worksheets = result.worksheets
+        advanced = result.advanced
         self._advanced_by_name = {item.name: item for item in advanced}
         self._worksheets_by_name = {item.name: item for item in worksheets}
-        self.worksheet_table.setRowCount(len(worksheets))
 
+        self.worksheet_table.setUpdatesEnabled(False)
+        self.worksheet_table.setRowCount(len(worksheets))
         for row, worksheet in enumerate(worksheets):
             advanced_info = self._advanced_by_name.get(worksheet.name)
             values = (
@@ -215,8 +259,9 @@ class MainWindow(QMainWindow):
                 if column in (1, 2, 3, 4, 5, 6):
                     item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 self.worksheet_table.setItem(row, column, item)
-
+        self.worksheet_table.setUpdatesEnabled(True)
         self.worksheet_table.resizeColumnsToContents()
+
         if worksheets:
             self.worksheet_table.selectRow(0)
             self.status_label.setText(
@@ -232,10 +277,17 @@ class MainWindow(QMainWindow):
         self._advanced_by_name.clear()
         self._worksheets_by_name.clear()
 
+    def _inspection_cancelled(self) -> None:
+        self.status_label.setText("Inspection cancelled. The workbook was not modified.")
+        self.progress_bar.hide()
+
     def _inspection_worker_finished(self) -> None:
         self.inspect_button.setEnabled(bool(self.path_edit.text().strip()))
         self.browse_button.setEnabled(True)
+        self.cancel_button.setEnabled(False)
         self._worker = None
+        if self._closing:
+            self.close()
 
     def _show_selected_worksheet_details(self) -> None:
         row = self.worksheet_table.currentRow()
@@ -314,7 +366,11 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt API naming.
         if self._worker is not None and self._worker.isRunning():
-            self._worker.wait()
+            self._closing = True
+            self._worker.requestInterruption()
+            self.status_label.setText("Finishing safe cleanup before closing…")
+            event.ignore()
+            return
         super().closeEvent(event)
 
     @staticmethod
@@ -368,6 +424,17 @@ class MainWindow(QMainWindow):
             color: #52637a;
             font-size: 12px;
             padding: 2px 0;
+        }
+        QProgressBar {
+            background: #e8edf5;
+            border: none;
+            border-radius: 5px;
+            height: 9px;
+            color: transparent;
+        }
+        QProgressBar::chunk {
+            background: #2457c5;
+            border-radius: 5px;
         }
         QTableWidget, QPlainTextEdit {
             background: #ffffff;
