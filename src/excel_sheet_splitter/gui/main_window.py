@@ -207,8 +207,9 @@ class MainWindow(QMainWindow):
         self.inspect_button.setEnabled(False)
         self.browse_button.setEnabled(False)
         self.cancel_button.setEnabled(True)
+        self.progress_bar.setRange(0, 0)
         self.progress_bar.setValue(0)
-        self.progress_bar.setFormat("Preparing workbook…")
+        self.progress_bar.setFormat("Loading workbook…")
         self.progress_bar.show()
         self.status_label.setText("Opening workbook…")
         self.details_panel.clear()
@@ -260,7 +261,9 @@ class MainWindow(QMainWindow):
                     item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 self.worksheet_table.setItem(row, column, item)
         self.worksheet_table.setUpdatesEnabled(True)
-        self.worksheet_table.resizeColumnsToContents()
+        # Fixed widths avoid a full content-size scan across every row.
+        for column, width in enumerate((190, 90, 130, 85, 75, 110, 80)):
+            self.worksheet_table.setColumnWidth(column, width)
 
         if worksheets:
             self.worksheet_table.selectRow(0)
