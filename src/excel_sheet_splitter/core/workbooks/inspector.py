@@ -1,14 +1,15 @@
 """Worksheet metadata inspection without GUI dependencies or file writes."""
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from openpyxl.utils.cell import range_boundaries, get_column_letter
 
-from .exceptions import WorksheetNotFoundError
+from .exceptions import InspectionCancelledError, WorksheetNotFoundError
 from .loader import WorkbookLoader
 from .models import (
     MergedRangeInfo,
+    WorkbookInspectionResult,
     WorksheetAdvancedInfo,
     WorksheetCellInfo,
     WorksheetFilterInfo,
@@ -19,29 +20,62 @@ from .models import (
 )
 
 
+ProgressCallback = Callable[[int, int, str], None]
+CancellationCheck = Callable[[], bool]
+
+
 class WorksheetInspector:
     """Inspect worksheet structure through the existing safe workbook loader."""
 
     def __init__(self, loader: WorkbookLoader | None = None) -> None:
         self._loader = loader or WorkbookLoader()
 
-    def inspect(
-        self, path: str | Path, *, header_row: int | None = 1
-    ) -> tuple[WorksheetInfo, ...]:
-        """Return all worksheet metadata, preserving workbook order."""
-        if header_row is not None and (
-            isinstance(header_row, bool)
-            or not isinstance(header_row, int)
-            or header_row < 1
-        ):
-            raise ValueError("header_row must be a positive integer or None.")
+    def inspect_workbook(
+        self,
+        path: str | Path,
+        *,
+        header_row: int | None = 1,
+        progress_callback: ProgressCallback | None = None,
+        is_cancelled: CancellationCheck | None = None,
+    ) -> WorkbookInspectionResult:
+        """Inspect basic and advanced metadata in one workbook read.
 
+        Callbacks are optional and keep this core service independent of Qt.
+        Cancellation is cooperative: it is checked between worksheets and
+        periodically while scanning instantiated cells.
+        """
+        self._validate_header_row(header_row)
         with self._loader.open(path) as workbook:
-            results = []
+            worksheets: list[WorksheetInfo] = []
+            advanced_results: list[WorksheetAdvancedInfo] = []
+            total = len(workbook.worksheets)
+
             for index, worksheet in enumerate(workbook.worksheets):
-                has_values = bool(self._populated_cells(worksheet))
+                self._raise_if_cancelled(is_cancelled)
+
+                cells = getattr(worksheet, "_cells", None)
+                if cells is None:
+                    raise RuntimeError(
+                        "Worksheet implementation lacks sparse cell storage."
+                    )
+
+                has_values = False
+                formulas: list[WorksheetFormulaInfo] = []
+                for cell_index, cell in enumerate(cells.values()):
+                    if cell.value is not None:
+                        has_values = True
+                    if cell.data_type == "f":
+                        formulas.append(
+                            WorksheetFormulaInfo(
+                                coordinate=cell.coordinate,
+                                formula=cell.value,
+                            )
+                        )
+                    if cell_index and cell_index % 2048 == 0:
+                        self._raise_if_cancelled(is_cancelled)
+
                 headers = self._read_headers(worksheet, header_row, has_values)
-                results.append(
+                worksheets.append(
                     WorksheetInfo(
                         name=worksheet.title,
                         index=index,
@@ -54,17 +88,7 @@ class WorksheetInspector:
                         headers=headers,
                     )
                 )
-            return tuple(results)
 
-    def inspect_advanced(self, path: str | Path) -> tuple[WorksheetAdvancedInfo, ...]:
-        """Return advanced structural metadata for every worksheet.
-
-        Formula discovery inspects instantiated cells, not the full worksheet
-        rectangle, so sparse worksheets remain efficient.
-        """
-        with self._loader.open(path) as workbook:
-            results = []
-            for worksheet in workbook.worksheets:
                 tables = tuple(
                     WorksheetTableInfo(
                         name=table.displayName,
@@ -97,32 +121,55 @@ class WorksheetInspector:
                         table_name=table.displayName,
                     )) is not None
                 )
-                cells = getattr(worksheet, "_cells", None)
-                if cells is None:
-                    raise RuntimeError(
-                        "Worksheet implementation lacks sparse cell storage."
-                    )
-                formulas = tuple(
-                    WorksheetFormulaInfo(
-                        coordinate=cell.coordinate,
-                        formula=cell.value,
-                    )
-                    for cell in sorted(
-                        (cell for cell in cells.values() if cell.data_type == "f"),
-                        key=lambda cell: (cell.row, cell.column),
+                formulas.sort(
+                    key=lambda item: (
+                        int("".join(filter(str.isdigit, item.coordinate)) or 0),
+                        item.coordinate,
                     )
                 )
-                results.append(
+                advanced_results.append(
                     WorksheetAdvancedInfo(
                         name=worksheet.title,
                         tables=tables,
                         merged_ranges=merged_ranges,
                         auto_filter=auto_filter,
                         table_filters=table_filters,
-                        formulas=formulas,
+                        formulas=tuple(formulas),
                     )
                 )
-            return tuple(results)
+
+                if progress_callback is not None:
+                    progress_callback(index + 1, total, worksheet.title)
+
+            self._raise_if_cancelled(is_cancelled)
+            return WorkbookInspectionResult(
+                worksheets=tuple(worksheets),
+                advanced=tuple(advanced_results),
+            )
+
+    def inspect(
+        self, path: str | Path, *, header_row: int | None = 1
+    ) -> tuple[WorksheetInfo, ...]:
+        """Return basic worksheet metadata, preserving workbook order."""
+        return self.inspect_workbook(path, header_row=header_row).worksheets
+
+    def inspect_advanced(self, path: str | Path) -> tuple[WorksheetAdvancedInfo, ...]:
+        """Return advanced worksheet metadata, preserving workbook order."""
+        return self.inspect_workbook(path, header_row=None).advanced
+
+    @staticmethod
+    def _validate_header_row(header_row: int | None) -> None:
+        if header_row is not None and (
+            isinstance(header_row, bool)
+            or not isinstance(header_row, int)
+            or header_row < 1
+        ):
+            raise ValueError("header_row must be a positive integer or None.")
+
+    @staticmethod
+    def _raise_if_cancelled(is_cancelled: CancellationCheck | None) -> None:
+        if is_cancelled is not None and is_cancelled():
+            raise InspectionCancelledError("Workbook inspection was cancelled.")
 
     @staticmethod
     def _filter_info(
@@ -192,14 +239,6 @@ class WorksheetInspector:
                 )
                 for cell in row
             )
-
-    @staticmethod
-    def _populated_cells(worksheet: Any) -> tuple[Any, ...]:
-        """Get non-empty instantiated cells without a rectangular scan."""
-        cells = getattr(worksheet, "_cells", None)
-        if cells is None:
-            raise RuntimeError("Worksheet implementation lacks sparse cell storage.")
-        return tuple(cell for cell in cells.values() if cell.value is not None)
 
     @staticmethod
     def _read_headers(
