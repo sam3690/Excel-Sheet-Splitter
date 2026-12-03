@@ -165,3 +165,48 @@ def test_inspection_does_not_modify_source_workbook(tmp_path):
     inspector.inspect(path)
     inspector.inspect_cells(path, sheet_name="Sheet", cell_range="A1:B2")
     assert _sha256(path) == before
+
+
+def test_combined_inspection_returns_basic_and_advanced_metadata_once(tmp_path):
+    path = tmp_path / "combined.xlsx"
+    workbook = Workbook()
+    first = workbook.active
+    first.title = "First"
+    first["A1"] = "Name"
+    first["A2"] = "=1+1"
+    second = workbook.create_sheet("Second")
+    second["A1"] = "Value"
+    _save(workbook, path)
+
+    progress = []
+    result = WorksheetInspector().inspect_workbook(
+        path,
+        progress_callback=lambda current, total, name: progress.append(
+            (current, total, name)
+        ),
+    )
+
+    assert [item.name for item in result.worksheets] == ["First", "Second"]
+    assert result.worksheets[0].headers[0].value == "Name"
+    assert result.advanced[0].formulas[0].formula == "=1+1"
+    assert progress == [(1, 2, "First"), (2, 2, "Second")]
+
+
+def test_combined_inspection_can_be_cancelled_between_worksheets(tmp_path):
+    from excel_sheet_splitter.core.workbooks import InspectionCancelledError
+
+    path = tmp_path / "cancel.xlsx"
+    workbook = Workbook()
+    workbook.active["A1"] = "First"
+    workbook.create_sheet("Second")["A1"] = "Second"
+    _save(workbook, path)
+
+    inspected = []
+    with pytest.raises(InspectionCancelledError):
+        WorksheetInspector().inspect_workbook(
+            path,
+            progress_callback=lambda current, total, name: inspected.append(name),
+            is_cancelled=lambda: len(inspected) >= 1,
+        )
+
+    assert inspected == ["Sheet", "Second"][:1]
