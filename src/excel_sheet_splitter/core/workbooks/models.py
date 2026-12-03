@@ -113,8 +113,18 @@ class WorksheetAdvancedInfo:
 
 
 @dataclass(frozen=True, slots=True)
+class WorksheetInspectionTiming:
+    """Elapsed inspection time for one worksheet, in seconds."""
+
+    name: str
+    elapsed_seconds: float
+
+
+@dataclass(frozen=True, slots=True)
 class WorkbookInspectionResult:
     """Combined basic and advanced metadata from one workbook read."""
 
     worksheets: tuple[WorksheetInfo, ...]
     advanced: tuple[WorksheetAdvancedInfo, ...]
+    elapsed_seconds: float
+    worksheet_timings: tuple[WorksheetInspectionTiming, ...]

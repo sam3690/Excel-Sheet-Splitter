@@ -23,6 +23,7 @@ from .models import (
     WorksheetInfo,
     WorksheetTableInfo,
     WorkbookInspectionResult,
+    WorksheetInspectionTiming,
 )
 from .validator import WorkbookValidator
 
@@ -34,6 +35,7 @@ __all__ = [
     "WorkbookError",
     "WorkbookFile",
     "WorkbookInspectionResult",
+    "WorksheetInspectionTiming",
     "WorkbookLoadError",
     "WorkbookLoader",
     "WorkbookNotAFileError",

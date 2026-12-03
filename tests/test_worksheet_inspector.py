@@ -190,6 +190,9 @@ def test_combined_inspection_returns_basic_and_advanced_metadata_once(tmp_path):
     assert result.worksheets[0].headers[0].value == "Name"
     assert result.advanced[0].formulas[0].formula == "=1+1"
     assert progress == [(1, 2, "First"), (2, 2, "Second")]
+    assert result.elapsed_seconds >= 0
+    assert [item.name for item in result.worksheet_timings] == ["First", "Second"]
+    assert all(item.elapsed_seconds >= 0 for item in result.worksheet_timings)
 
 
 def test_combined_inspection_can_be_cancelled_between_worksheets(tmp_path):

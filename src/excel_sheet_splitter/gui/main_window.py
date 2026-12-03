@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from time import perf_counter
 
 from PySide6.QtCore import QThread, Signal, Qt
 from PySide6.QtWidgets import (
@@ -237,6 +238,7 @@ class MainWindow(QMainWindow):
         self.status_label.setText(f"Inspecting: {sheet_name}")
 
     def _inspection_succeeded(self, result: WorkbookInspectionResult) -> None:
+        ui_started = perf_counter()
         worksheets = result.worksheets
         advanced = result.advanced
         self._advanced_by_name = {item.name: item for item in advanced}
@@ -265,13 +267,27 @@ class MainWindow(QMainWindow):
         for column, width in enumerate((190, 90, 130, 85, 75, 110, 80)):
             self.worksheet_table.setColumnWidth(column, width)
 
+        ui_elapsed = perf_counter() - ui_started
         if worksheets:
             self.worksheet_table.selectRow(0)
+            slowest = sorted(
+                result.worksheet_timings,
+                key=lambda item: item.elapsed_seconds,
+                reverse=True,
+            )[:3]
+            slowest_summary = ", ".join(
+                f"{item.name} ({item.elapsed_seconds:.2f}s)" for item in slowest
+            )
             self.status_label.setText(
-                f"Inspection complete · {len(worksheets)} worksheet(s) found."
+                f"Inspection complete · {len(worksheets)} worksheet(s) · "
+                f"processing {result.elapsed_seconds:.2f}s · "
+                f"UI {ui_elapsed:.2f}s · slowest: {slowest_summary}"
             )
         else:
-            self.status_label.setText("Inspection complete · no worksheets found.")
+            self.status_label.setText(
+                f"Inspection complete · no worksheets found · "
+                f"processing {result.elapsed_seconds:.2f}s · UI {ui_elapsed:.2f}s"
+            )
 
     def _inspection_failed(self, message: str) -> None:
         self.status_label.setText(f"Could not inspect workbook: {message}")

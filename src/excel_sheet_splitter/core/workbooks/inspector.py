@@ -1,6 +1,7 @@
 """Worksheet metadata inspection without GUI dependencies or file writes."""
 
 from pathlib import Path
+from time import perf_counter
 from typing import Any, Callable
 
 from openpyxl.utils.cell import range_boundaries, get_column_letter
@@ -17,6 +18,7 @@ from .models import (
     WorksheetHeader,
     WorksheetInfo,
     WorksheetTableInfo,
+    WorksheetInspectionTiming,
 )
 
 
@@ -45,12 +47,15 @@ class WorksheetInspector:
         periodically while scanning instantiated cells.
         """
         self._validate_header_row(header_row)
+        inspection_started = perf_counter()
+        worksheet_timings: list[WorksheetInspectionTiming] = []
         with self._loader.open(path) as workbook:
             worksheets: list[WorksheetInfo] = []
             advanced_results: list[WorksheetAdvancedInfo] = []
             total = len(workbook.worksheets)
 
             for index, worksheet in enumerate(workbook.worksheets):
+                sheet_started = perf_counter()
                 self._raise_if_cancelled(is_cancelled)
 
                 cells = getattr(worksheet, "_cells", None)
@@ -137,6 +142,12 @@ class WorksheetInspector:
                     )
                 )
 
+                worksheet_timings.append(
+                    WorksheetInspectionTiming(
+                        name=worksheet.title,
+                        elapsed_seconds=perf_counter() - sheet_started,
+                    )
+                )
                 if progress_callback is not None:
                     progress_callback(index + 1, total, worksheet.title)
 
@@ -144,6 +155,8 @@ class WorksheetInspector:
             return WorkbookInspectionResult(
                 worksheets=tuple(worksheets),
                 advanced=tuple(advanced_results),
+                elapsed_seconds=perf_counter() - inspection_started,
+                worksheet_timings=tuple(worksheet_timings),
             )
 
     def inspect(

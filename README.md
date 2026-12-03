@@ -38,7 +38,10 @@ python -m excel_sheet_splitter.main
 - Inspect bounded cell ranges, including blank cells and formulas.
 - Inspect Excel tables, merged ranges, worksheet/table filters, and formula expressions.
 - Select a workbook in the desktop interface and review worksheet summaries and details.
-- Inspect basic and advanced worksheet metadata in one workbook read instead of loading the same workbook twice.\n- Run inspection outside the Qt UI thread with per-worksheet progress, cooperative cancellation, and safe window shutdown.\n- Bound the amount of worksheet detail rendered in the GUI so unusually wide or formula-heavy sheets do not overwhelm the interface.
+- Inspect basic and advanced worksheet metadata in one workbook read instead of loading the same workbook twice.
+- Run inspection outside the Qt UI thread with per-worksheet progress, cooperative cancellation, and safe window shutdown.
+- Display total processing time, per-worksheet timings, the three slowest worksheets, and GUI rendering time.
+- Bound the amount of worksheet detail rendered in the GUI so unusually wide or formula-heavy sheets do not overwhelm the interface.
 
 Workbook splitting and export are not implemented yet.
 

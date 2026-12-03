@@ -121,6 +121,9 @@ def test_inspects_workbook_with_more_than_one_hundred_sheets(qtbot, tmp_path):
     assert window.worksheet_table.item(0, 0).text() == "Sheet 001"
     assert window.worksheet_table.item(119, 0).text() == "Sheet 120"
     assert window.progress_bar.value() == 120
+    assert "processing" in window.status_label.text()
+    assert "UI" in window.status_label.text()
+    assert "slowest:" in window.status_label.text()
     assert window.inspect_button.isEnabled()
     assert window.browse_button.isEnabled()
 
