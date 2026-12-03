@@ -53,7 +53,8 @@ def test_inspects_workbook_and_shows_worksheet_details(qtbot, tmp_path):
     window.inspect_button.click()
 
     qtbot.waitUntil(
-        lambda: window.status_label.text().startswith("Inspection complete")\n        and window._worker is None,
+        lambda: window.status_label.text().startswith("Inspection complete")
+        and window._worker is None,
         timeout=10000,
     )
 
@@ -83,7 +84,8 @@ def test_inspection_error_is_shown_and_controls_are_restored(qtbot, tmp_path):
     window.inspect_button.click()
 
     qtbot.waitUntil(
-        lambda: window.status_label.text().startswith("Could not inspect workbook")\n        and window._worker is None,
+        lambda: window.status_label.text().startswith("Could not inspect workbook")
+        and window._worker is None,
         timeout=10000,
     )
 
