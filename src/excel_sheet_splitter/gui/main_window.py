@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
-    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QSplitter,
@@ -62,6 +61,7 @@ class MainWindow(QMainWindow):
         self._inspector = inspector or WorksheetInspector()
         self._worker: WorkbookInspectionWorker | None = None
         self._advanced_by_name: dict[str, WorksheetAdvancedInfo] = {}
+        self._worksheets_by_name: dict[str, WorksheetInfo] = {}
 
         self.setWindowTitle("Excel Sheet Splitter")
         self.resize(1180, 760)
@@ -169,6 +169,7 @@ class MainWindow(QMainWindow):
         self.worksheet_table.setRowCount(0)
         self.details_panel.clear()
         self._advanced_by_name.clear()
+        self._worksheets_by_name.clear()
 
     def _inspect_selected_workbook(self) -> None:
         path = self.path_edit.text().strip()
@@ -195,6 +196,7 @@ class MainWindow(QMainWindow):
         advanced: tuple[WorksheetAdvancedInfo, ...],
     ) -> None:
         self._advanced_by_name = {item.name: item for item in advanced}
+        self._worksheets_by_name = {item.name: item for item in worksheets}
         self.worksheet_table.setRowCount(len(worksheets))
 
         for row, worksheet in enumerate(worksheets):
@@ -228,6 +230,7 @@ class MainWindow(QMainWindow):
         self.worksheet_table.setRowCount(0)
         self.details_panel.clear()
         self._advanced_by_name.clear()
+        self._worksheets_by_name.clear()
 
     def _inspection_worker_finished(self) -> None:
         self.inspect_button.setEnabled(bool(self.path_edit.text().strip()))
@@ -245,6 +248,7 @@ class MainWindow(QMainWindow):
             return
         name = name_item.text()
         info = self._advanced_by_name.get(name)
+        basic_info = self._worksheets_by_name.get(name)
         if info is None:
             self.details_panel.setPlainText("No advanced metadata is available.")
             return
@@ -253,8 +257,20 @@ class MainWindow(QMainWindow):
         lines = [
             f"Worksheet: {name}",
             f"Dimension: {basic_dimension.text() if basic_dimension else 'Unknown'}",
+            f"Visibility: {basic_info.visibility if basic_info else 'Unknown'}",
             "",
-            f"Tables ({len(info.tables)})",
+            f"Headers ({len(basic_info.headers) if basic_info else 0})",
+        ]
+        if basic_info and basic_info.headers:
+            lines.extend(
+                f"• {header.coordinate}: {header.value!r}"
+                for header in basic_info.headers
+            )
+        else:
+            lines.append("None")
+
+        lines.extend(["", f"Tables ({len(info.tables)})"])
+        #
         ]
         if info.tables:
             for table in info.tables:
