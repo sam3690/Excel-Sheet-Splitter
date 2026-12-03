@@ -60,15 +60,19 @@ class WorksheetInspector:
                     )
 
                 has_values = False
-                formulas: list[WorksheetFormulaInfo] = []
+                formulas: list[tuple[int, int, WorksheetFormulaInfo]] = []
                 for cell_index, cell in enumerate(cells.values()):
                     if cell.value is not None:
                         has_values = True
                     if cell.data_type == "f":
                         formulas.append(
-                            WorksheetFormulaInfo(
-                                coordinate=cell.coordinate,
-                                formula=cell.value,
+                            (
+                                cell.row,
+                                cell.column,
+                                WorksheetFormulaInfo(
+                                    coordinate=cell.coordinate,
+                                    formula=cell.value,
+                                ),
                             )
                         )
                     if cell_index and cell_index % 2048 == 0:
@@ -121,12 +125,7 @@ class WorksheetInspector:
                         table_name=table.displayName,
                     )) is not None
                 )
-                formulas.sort(
-                    key=lambda item: (
-                        int("".join(filter(str.isdigit, item.coordinate)) or 0),
-                        item.coordinate,
-                    )
-                )
+                formulas.sort(key=lambda item: (item[0], item[1]))
                 advanced_results.append(
                     WorksheetAdvancedInfo(
                         name=worksheet.title,
@@ -134,7 +133,7 @@ class WorksheetInspector:
                         merged_ranges=merged_ranges,
                         auto_filter=auto_filter,
                         table_filters=table_filters,
-                        formulas=tuple(formulas),
+                        formulas=tuple(item[2] for item in formulas),
                     )
                 )
 
