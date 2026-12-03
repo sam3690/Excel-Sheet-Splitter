@@ -246,12 +246,19 @@ class WorksheetInspector:
     ) -> tuple[WorksheetHeader, ...]:
         if header_row is None or not has_values:
             return ()
+        cells = getattr(worksheet, "_cells", None)
+        if cells is None:
+            raise RuntimeError("Worksheet implementation lacks sparse cell storage.")
         return tuple(
             WorksheetHeader(
                 column_index=column_index,
                 column_letter=get_column_letter(column_index),
                 coordinate=f"{get_column_letter(column_index)}{header_row}",
-                value=worksheet.cell(row=header_row, column=column_index).value,
+                value=(
+                    cells[(header_row, column_index)].value
+                    if (header_row, column_index) in cells
+                    else None
+                ),
             )
             for column_index in range(1, worksheet.max_column + 1)
         )
