@@ -1,5 +1,6 @@
 from .exceptions import (
-    EmptyWorkbookFileError,\n    InspectionCancelledError,
+    EmptyWorkbookFileError,
+    InspectionCancelledError,
     WorkbookAccessError,
     WorkbookError,
     WorkbookLoadError,
@@ -20,16 +21,19 @@ from .models import (
     WorksheetFormulaInfo,
     WorksheetHeader,
     WorksheetInfo,
-    WorksheetTableInfo,\n    WorkbookInspectionResult,
+    WorksheetTableInfo,
+    WorkbookInspectionResult,
 )
 from .validator import WorkbookValidator
 
 __all__ = [
-    "EmptyWorkbookFileError",\n    "InspectionCancelledError",
+    "EmptyWorkbookFileError",
+    "InspectionCancelledError",
     "MergedRangeInfo",
     "WorkbookAccessError",
     "WorkbookError",
-    "WorkbookFile",\n    "WorkbookInspectionResult",
+    "WorkbookFile",
+    "WorkbookInspectionResult",
     "WorkbookLoadError",
     "WorkbookLoader",
     "WorkbookNotAFileError",
