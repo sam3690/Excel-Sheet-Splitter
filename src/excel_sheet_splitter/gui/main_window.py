@@ -270,8 +270,6 @@ class MainWindow(QMainWindow):
             lines.append("None")
 
         lines.extend(["", f"Tables ({len(info.tables)})"])
-        #
-        ]
         if info.tables:
             for table in info.tables:
                 columns = ", ".join(table.column_names) or "No column names"
